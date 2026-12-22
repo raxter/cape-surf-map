@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cape Town swell map</title>
+<meta name="claude:search" content="An animated swell map of the Western Cape coast, with a menu to switch between the Cape Peninsula and the coast from the Overberg to Stilbaai, where flowing white streaks show which way the ocean swell is travelling, faster for longer period and thicker for bigger swell, laid over a colour field of swell height. A time slider and play button step through two weeks, and each surf spot carries a 1 to 10 rating marker that grows from a small dark blue dot to a white star. Tick a box to add wind arrows. A switch recolours the sea by how a surf break at each point would rate. It is like a wind flow map such as Windy or earth.nullschool, but for ocean swell.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#04212b;--band:#072f3b;--ink:#eaf6f4;--dim:#9cc3c4;--line:#164653;--coral:#ff7a59;--foam:#6fd6c6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin-inline:auto;padding-inline:16px}
+h1,h2{font-stretch:80%;line-height:1.05;margin:0}
+button,input{font:inherit}
+:focus-visible{outline:2px solid var(--coral);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding-block:20px 14px}
+header h1{font-size:clamp(28px,6vw,44px);font-weight:800}
+#area{appearance:none;-webkit-appearance:none;max-width:100%;font:inherit;font-stretch:inherit;color:var(--ink);background:var(--band) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 9l7 7 7-7' fill='none' stroke='%23ff7a59' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center/24px;border:1px solid var(--line);border-radius:12px;padding:8px 48px 8px 14px;cursor:pointer;text-overflow:ellipsis}
+#area option{font-size:16px;font-weight:400;background:#072f3b;color:#eaf6f4}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+<header class="wrap">
+  <h1><label><span class="sr">Area</span><select id="area"><option value="peninsula">Cape Peninsula</option><option value="overberg">Overberg to Stilbaai</option></select></label></h1>
+</header>
+
+<style>
+@media(min-width:760px){
+#main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);max-width:1240px;margin-inline:auto;align-items:start}
+#main #stage{position:sticky;top:0}
+}
+#stage{position:relative;background:#03303d;border-block:1px solid var(--line)}
+#map{display:block;width:100%;margin:0 auto;touch-action:manipulation;cursor:crosshair}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim)}
+#load[hidden]{display:none}
+#scale{position:absolute;right:12px;top:12px;width:min(46%,220px);background:rgba(3,30,38,.78);border-radius:8px;padding:8px 10px 6px;font-size:13px}
+#scale .bar{height:8px;border-radius:4px}
+#scale .ticks{display:flex;justify-content:space-between;color:var(--dim);margin-top:2px}
+#scale .lbl{margin-bottom:4px}
+#windkey[hidden],#swellkey[hidden]{display:none}
+#mode{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:8px}
+#mode button{min-height:44px;padding:0 4px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--ink);font-size:14px;font-weight:600;cursor:pointer}
+#mode button[aria-pressed=true]{background:var(--ink);color:#04212b;border-color:var(--ink)}
+</style>
+<div id="main">
+<section id="stage" aria-label="Swell flow map">
+  <canvas id="map"></canvas>
+  <div id="load">Loading map…</div>
+  <div id="scale"><div id="mode" role="group" aria-label="Colour the sea by"><button id="mSwell" aria-pressed="true">Swell</button><button id="mRate" aria-pressed="false">Rating</button></div><div class="lbl" id="lbl"></div><div class="bar" id="bar"></div><div class="ticks" id="ticks"></div></div>
+</section>
+
+<style>
+#ctl{background:var(--band);padding:14px 0 16px}
+.row{display:flex;gap:14px;align-items:center}
+#play{flex:none;width:52px;height:52px;border-radius:50%;border:0;background:var(--coral);color:#2a0d05;cursor:pointer;display:grid;place-items:center}
+#play svg{width:22px;height:22px}
+.tbox{flex:1}
+#when{font-size:clamp(20px,3.4vw,26px);font-weight:700;font-stretch:85%;line-height:1.1}
+#when small{font-size:15px;font-weight:400;color:var(--dim);margin-left:6px}
+#t{width:100%;height:44px;margin:4px 0 0;accent-color:var(--coral);cursor:pointer}
+#days{position:relative;height:36px;line-height:1.3;text-align:center;font-size:13px;color:var(--dim)}
+#days span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+#days i{font-style:normal}
+@media(max-width:560px){#days i{display:none}}
+#best{margin-top:12px;font-size:16px}
+#best button{background:none;border:0;padding:8px 0;color:var(--foam);text-decoration:underline;cursor:pointer;text-align:left;min-height:44px}
+#key{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:15px;color:var(--dim)}
+#skey{display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap;font-size:15px;color:var(--dim);margin-top:8px}
+#layers{margin-top:10px;max-width:560px}
+.lay{display:grid;grid-template-columns:128px auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px;color:var(--dim)}
+.lay label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:600;color:var(--ink);cursor:pointer}
+.lay [type=checkbox]{width:20px;height:20px;margin:0;flex:none;accent-color:var(--coral)}
+.lay [type=range]{width:100%;height:44px;margin:0;accent-color:var(--coral);cursor:pointer}
+.lay [type=range]:disabled{opacity:.35}
+#t{position:relative;z-index:1;appearance:none;-webkit-appearance:none;background:none}
+#t::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#2c6372}
+#t::-moz-range-track{height:6px;border-radius:3px;background:#2c6372}
+#t::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:var(--coral)}
+#t::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:var(--coral)}
+#note{font-size:14px;color:#ffc2b0;min-height:1.5em}
+#ghost{position:relative;margin:-12px 12px 4px;height:72px;cursor:pointer;touch-action:pan-y}
+#ghost svg{display:block;width:100%;height:100%}
+#ghost span{position:absolute;right:0;top:0;font-size:13px;color:var(--dim)}
+#days{margin-inline:12px}
+#swellkey{display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap}
+#wkeys{display:flex;gap:12px;color:var(--ink)}
+#wkeys span{display:flex;align-items:center;gap:5px}
+#wkeys i{width:22px;border-radius:9px;background:#fff}
+#hkey{display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap;font-size:15px;color:var(--dim);margin-top:6px}
+#hkeys{display:flex;gap:10px;color:var(--ink);font-size:13px;text-align:center}
+#hkeys .wv{width:46px;height:33px}
+#keys{display:flex;align-items:center;gap:8px}
+#probe{margin:10px 0 0;color:var(--dim);font-size:15px;min-height:1.5em}
+#probe b{color:var(--ink)}
+</style>
+<div>
+<section id="ctl">
+  <div class="wrap">
+    <div class="row">
+      <button id="play" aria-label="Play"></button>
+      <div class="tbox">
+        <div id="when"></div><div id="note"></div>
+        <input id="t" type="range" min="0" max="1" step="1" value="0" aria-label="Forecast time">
+        <div id="ghost"></div>
+        <div id="days"></div>
+      </div>
+    </div>
+    <div id="layers">
+      <div class="lay"><label><input type="checkbox" id="swell" checked>Swell streaks</label><span>Fine</span><input id="size" type="range" min="0.25" max="1.5" step="0.05" value="0.5" aria-label="Swell streak size"><span>Coarse</span></div>
+      <div class="lay"><label><input type="checkbox" id="wind">Wind</label><span>Fine</span><input id="wsize" type="range" min="0.45" max="1.7" step="0.05" value="1" aria-label="Wind arrow size"><span>Coarse</span></div>
+    </div>
+    <div id="best"></div>
+    <div id="key"><span>Session rating</span><span id="keys"></span></div>
+    <div id="skey"><span id="swellkey"><span>Streaks: thicker is bigger swell, faster is longer period</span><span id="wkeys"></span></span><span id="windkey" hidden>Arrows: wind, longer is stronger, a dot is under 8 km/h</span></div>
+    <div id="hkey"><span>Swell height</span><span id="hkeys"></span></div>
+    <p id="probe">Tap the sea for a reading at that point.</p>
+  </div>
+</section>
+
+<style>
+#spots{padding-block:26px 8px}
+#spots h2{font-size:clamp(24px,4vw,32px);font-weight:800;margin-bottom:4px}
+#spots .sub{color:var(--dim);margin:0 0 14px}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px}
+.card{background:var(--band);border:1px solid var(--line);border-radius:10px;padding:12px 14px 8px;text-align:left;color:inherit;cursor:pointer;width:100%}
+.card.on{border-color:var(--coral)}
+.card .top{display:contents}
+.card .nm{font-weight:700;display:flex;align-items:center;gap:8px}
+.card .bd{width:40px;height:40px;flex:none}
+.card{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-content:start}
+.card .h{grid-column:2;grid-row:1/4;align-self:center;text-align:center;font-size:18px;line-height:1.1}
+.card .h b{display:block}
+.card .meta{grid-column:1}
+.wv{display:block;width:64px;height:46px}
+.card .meta{color:var(--dim);font-size:14px;display:flex;align-items:center;gap:6px}
+.card svg.ar{width:16px;height:16px}
+.card svg.sp{grid-column:1/-1;display:block;width:100%;height:38px;margin-top:6px}
+</style>
+<section id="spots" class="wrap">
+  <h2>Swell at the spots</h2>
+  <p class="sub">The badge is the session rating at the slider's time. The line is swell height across the 14 days. Tap a card to find the spot on the map.</p>
+  <div id="cards"></div>
+</section>
+</div>
+</div>
+
+<style>
+footer{padding-block:18px 40px;color:var(--dim);font-size:14px}
+footer p{margin:6px 0;max-width:70ch}
+footer a{color:var(--foam)}
+</style>
+<footer class="wrap">
+  <p>Streaks travel the way the swell is heading. Their speed is proportional to swell period and their thickness to swell height. The speed is for comparison, not real time. With the colour set to Swell, it shows the modelled open-water swell height. That isn't the breaking wave face, so local breaks can surf quite differently.</p>
+  <p>The 1–10 rating is this page's own estimate. Bigger, longer-period swell raises it. Onshore wind cuts it quickly, with most of the score gone by 25 km/h. Offshore wind costs nothing until about 20 km/h, then starts to hurt. It ignores tide, swell angle, sandbanks and crowds.</p>
+  <p>Where there's no wind data yet, markers have a dashed edge and show a rough range from swell alone, such as 2–4. The low end assumes so-so wind (20 km/h cross-shore) and the high end good wind (light offshore). Bad wind can still take any day down to 1. The Rating colour uses the middle of the range.</p>
+  <p>The days after the dashed line on the graph come from a longer-range swell model (NOAA GFS), adjusted at each point to match the main model. Expect size and timing there to shift.</p>
+  <p>The Rating colour asks how a surf break at each point would score. It guesses that the break faces straight away from the nearest coast, so hard edges appear where the nearest coast switches. The spot markers use each beach's real facing, roughly, so they can differ from the colour around them.</p>
+  <p id="src">Data: <a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo Marine API</a> (swell height, direction and mean period on a grid of about 8 km). Mean period runs a few seconds shorter than the peak period most surf sites quote. Coastline: Natural Earth. Updated every morning.<span id="snap"></span></p>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const CALM=8;
+const TZ='Africa/Johannesburg';
+const STOPS=[[0,'#0a3550'],[0.75,'#12627c'],[1.5,'#1e9c9a'],[2.25,'#82d3ae'],[3,'#f2e8a6'],[4,'#ffa05e'],[5.5,'#e24c6e'],[7,'#9c2b7a']];
+const HMAX=8;
+const LUT=new Uint8Array(256*3);
+const hex=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));
+for(let i=0;i<256;i++){const h=i/255*HMAX;let a=STOPS[0],b=STOPS[STOPS.length-1];for(let k=0;k<STOPS.length-1;k++){if(h>=STOPS[k][0]&&h<=STOPS[k+1][0]){a=STOPS[k];b=STOPS[k+1];break}}const f=b[0]>a[0]?Math.min(1,Math.max(0,(h-a[0])/(b[0]-a[0]))):0;const ca=hex(a[1]),cb=hex(b[1]);for(let c=0;c<3;c++)LUT[i*3+c]=Math.round(ca[c]+(cb[c]-ca[c])*f)}
+const SWELLBAR='linear-gradient(90deg,'+STOPS.filter(s=>s[0]<=5).map(s=>s[1]+' '+(s[0]/5*100)+'%').join(',')+')';
+
+const COMP=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const comp=d=>COMP[Math.round(((d%360)+360)%360/22.5)%16];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const AREAS={peninsula:{file:'data.json',lon:18.55,lat:-33.52},overberg:{file:'data-overberg.json',lon:20.59,lat:-34.72}};
+
+let D,NLAT,NLON,N,NT,LAT0,LON0,STEP,SH,T0,TMAX;
+let HF=[],UX=[],UY=[],PE=[],CH=[],CX=[],CY=[];
+let wind=false,swell=true,wscale=1,mode='swell',face=null,coast=[];
+let t=0,playing=false,probe=null,sel=null;
+const cv=$('map'),ctx=cv.getContext('2d');
+const fieldC=document.createElement('canvas'),fctx=fieldC.getContext('2d');
+const trailC=document.createElement('canvas'),tctx=trailC.getContext('2d');
+const landC=document.createElement('canvas'),lctx=landC.getContext('2d');
+let W=0,H=0,dpr=1,k=1,cosP=1,lonL=0,latT=0,mask=null,parts=[],lastField=-1;
+let area='peninsula';
+const VIEW={lon:18.55,lat:-33.52,dlon:2.4,dlat:2.75};
+
+const fmt=(h,opt)=>new Date(T0+h*3600e3).toLocaleString('en-ZA',Object.assign({timeZone:TZ},opt));
+const fmtWhen=h=>fmt(h,{weekday:'short',day:'numeric',month:'short'})+', '+fmt(h,{hour:'2-digit',minute:'2-digit',hour12:false});
+
+// Rating marker: a small dark blue circle at 1 that grows and sharpens into a white star at 10.
+const rateM=r=>Math.max(0,Math.min(1,(r-1)/9));
+const rateR=r=>11.5+rateM(r)*9.5;
+const fr=r=>r>=9.95?'10':r.toFixed(1);
+const RSTOPS=[[1,'#12386b'],[4,'#1da7ad'],[7,'#a02c86'],[10,'#ffffff']];
+const rateCol=r=>{
+  r=Math.max(1,Math.min(10,r));const i=Math.min(2,Math.floor((r-1)/3)),f=(r-RSTOPS[i][0])/3,a=hex(RSTOPS[i][1]),b=hex(RSTOPS[i+1][1]);
+  return'rgb('+a.map((v,c)=>Math.round(v+(b[c]-v)*f)).join(',')+')';
+};
+// Text and outline flip between light and dark with the fill's brightness.
+const rateDark=r=>{const[a,b,c]=rateCol(r).match(/\d+/g).map(v=>(v/255)**2.2);return .2126*a+.7152*b+.0722*c<.2};
+const rateInk=r=>rateDark(r)?'#fff':'#07202e';
+const rateEdge=r=>rateDark(r)?'#e6f2f4':'#062029';
+function ratePts(r,x,y){
+  const m=rateM(r),R=rateR(r),q=.52,A=Math.PI/5,out=[];
+  for(let i=0;i<60;i++){
+    let a=i/60*2*Math.PI;let f=a%(2*A);if(f>A)f=2*A-f;
+    const star=q*Math.sin(A)/(Math.sin(f)+q*Math.sin(A-f)),rr=R*(1+m*(star-1));
+    out.push([x+Math.sin(a)*rr,y-Math.cos(a)*rr]);
+  }
+  return out;
+}
+const badge=(r,cls,txt=fr(r),dash=false)=>'<svg class="'+cls+'" viewBox="-22 -22 44 44" width="40" height="40" role="img" aria-label="Rating '+txt+' out of 10"><polygon points="'+ratePts(r,0,0).map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')+'" fill="'+rateCol(r)+'" stroke="'+rateEdge(r)+'" stroke-width="1.5"'+(dash?' stroke-dasharray="3 2.5"':'')+' stroke-linejoin="round"/><text y="4.5" text-anchor="middle" font-size="12" font-weight="800" fill="'+rateInk(r)+'">'+txt+'</text></svg>';
+// Same formula as the spot ratings in the data build. on: 1 = wind straight onshore, -1 = straight offshore.
+const rate=(h,p,s,on)=>{const w=(1+on)/2,e=w*(Math.max(0,s-5)/13)**1.5+(1-w)*(Math.max(0,s-20)/20)**2;return Math.min(10,Math.max(1,10*(1-Math.exp(-h*h*p/45))*Math.exp(-e)))};
+// No wind data: a range from swell alone. Low end = 20 km/h cross-shore ("meh"), high end = light offshore ("good").
+const rough=(h,p)=>{const lo=rate(h,p,20,0),hi=rate(h,p,5,-1),a=Math.round(lo),b=Math.round(hi);return{lo,hi,mid:(lo+hi)/2,txt:a===b?'~'+a:a+'–'+b}};
+const shore=(s,on)=>s<CALM?'':on>.75?'onshore':on>.3?'cross-onshore':on<-.75?'offshore':on<-.3?'cross-offshore':'cross-shore';
+const RLUT=new Uint8Array(256*3);
+{const c=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+for(let i=0;i<256;i++){c.fillStyle=rateCol(1+i/255*9);c.fillRect(0,0,1,1);const d=c.getImageData(0,0,1,1).data;RLUT.set([d[0],d[1],d[2]],i*3)}}
+// Unit vector from the nearest coast to a point: the way a break there would face. Flipped just inside the shoreline.
+function faceAt(lat,lon,inland){
+  const px=lon*cosP,py=lat;let bd=1e9,bx=0,by=1;
+  for(const[ax,ay,dx,dy,l2]of coast){
+    const u=Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/l2)),vx=px-ax-u*dx,vy=py-ay-u*dy,d=vx*vx+vy*vy;
+    if(d<bd){bd=d;bx=vx;by=vy}
+  }
+  const n=(Math.sqrt(bd)||1)*(inland?-1:1);return[bx/n,by/n];
+}
+function buildFace(){
+  coast=[];const[x0,y0,x1,y1]=D.box,edge=([x,y])=>x<=x0+.001||x>=x1-.001||y<=y0+.001||y>=y1-.001;
+  for(const poly of D.land)for(const r of poly)for(let i=1;i<r.length;i++){
+    const a=r[i-1],b=r[i];if(edge(a)&&edge(b))continue;
+    const dx=(b[0]-a[0])*cosP,dy=b[1]-a[1],l2=dx*dx+dy*dy;if(l2)coast.push([a[0]*cosP,a[1],dx,dy,l2]);
+  }
+  const fw=fieldC.width,fh=fieldC.height;face=new Float32Array(fw*fh*2);
+  for(let y=0;y<fh;y++)for(let x=0;x<fw;x++){
+    const X=(x+.5)*W/fw,Y=(y+.5)*H/fh,[la,lo]=toLL(X,Y);face.set(faceAt(la,lo,onLand(X,Y)),(y*fw+x)*2);
+  }
+}
+// Swell icon: one curve of five Bezier segments, blended between key shapes at 0, 1, 2 and 3 m
+// (flat line, bump, steep peak, breaking wave). Units: 40 wide, about 7 high per metre, y up.
+const WAVES=(()=>{
+  const mix=(a,b,f)=>[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
+  const split=(p,n)=>{const out=[];for(let i=n;i>1;i--){const f=1/i,a=mix(p[0],p[1],f),b=mix(p[1],p[2],f),c=mix(p[2],p[3],f),d=mix(a,b,f),e=mix(b,c,f),m=mix(d,e,f);out.push(a,d,m);p=[m,e,c,p[3]]}out.push(p[1],p[2],p[3]);return out};
+  const hump=(c1,c2,top,d1,d2)=>[[0,0],c1,c2,top,...split([top,d1,d2,[40,0]],4)];
+  return[hump([8,0],[12,0],[20,0],[28,0],[32,0]),hump([8,0],[11,7],[19,7],[27,7],[31,0]),hump([10,0],[14,14],[22,14.5],[29,15],[25,1]),
+    [[0,0],[9,1],[10,20],[21,21],[29,21.5],[35,17],[34,9.5],[31.5,15],[21.5,17],[20,9],[19,4],[23,1],[29,.6],[33,.3],[37,0],[40,0]]];
+})();
+const wavePts=h=>{const q=Math.max(0,Math.min(3,h)),i=Math.min(2,Math.floor(q)),f=q-i,k=h>3?1+Math.min(.2,(h-3)*.12):1;return WAVES[i].map((p,n)=>[p[0]+(WAVES[i+1][n][0]-p[0])*f,(p[1]+(WAVES[i+1][n][1]-p[1])*f)*k])};
+const waveD=h=>{const p=wavePts(h).map(a=>a[0].toFixed(1)+' '+(-a[1]).toFixed(1));let d='M'+p[0];for(let i=1;i<p.length;i+=3)d+='C'+p[i]+' '+p[i+1]+' '+p[i+2];return d};
+const FOAM=[[33.5,5,1.5],[36.5,3,1.2],[31,2.6,1.1],[37,7.5,.9],[25,24,.9],[17,22.5,.8]];
+const foamA=h=>Math.max(0,Math.min(1,(h-2.2)/.6));
+const waveSvg=(h,cls)=>{const d=waveD(h);return'<svg class="'+cls+'" viewBox="-1 -27 42 30" aria-hidden="true"><path d="'+d+'Z" fill="#6fd6c6" fill-opacity=".45"/><path d="'+d+'" fill="none" stroke="#eaf6f4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><g fill="#fff" opacity="'+foamA(h).toFixed(2)+'">'+FOAM.map(c=>'<circle cx="'+c[0]+'" cy="'+-c[1]+'" r="'+c[2]+'"/>').join('')+'</g></svg>'};
+const waveCache=new Map();
+function drawWave(h,x,y,w){
+  const key=Math.round(h*20);let p=waveCache.get(key);if(!p){p=new Path2D(waveD(key/20));waveCache.set(key,p)}
+  const z=w/40;ctx.save();ctx.translate(x,y);ctx.scale(z,z);
+  ctx.fillStyle='rgba(111,214,198,.45)';ctx.fill(p);ctx.strokeStyle='#eaf6f4';ctx.lineWidth=1.5/z;ctx.lineCap=ctx.lineJoin='round';ctx.stroke(p);
+  const a=foamA(h);if(a){ctx.globalAlpha=a;ctx.fillStyle='#fff';for(const[cx,cy,r]of FOAM){ctx.beginPath();ctx.arc(cx,-cy,r,0,7);ctx.fill()}}
+  ctx.restore();
+}
+const S={h:0,ux:0,uy:0,p:0,c:0,cx:0,cy:0};
+function sample(lat,lon,tt){
+  const fi=(lat-LAT0)/STEP,fj=(lon-LON0)/STEP;
+  const i0=Math.floor(fi),j0=Math.floor(fj);
+  if(i0<0||j0<0||i0>=NLAT-1||j0>=NLON-1)return null;
+  const wy=fi-i0,wx=fj-j0;
+  const tf=Math.max(0,Math.min(NT-1,tt/SH)),f0=Math.floor(tf),f1=Math.min(f0+1,NT-1),wt=tf-f0;
+  let sh=0,sx=0,sy=0,sp=0,sw=0,sc=0,cx=0,cy=0;
+  for(let q=0;q<8;q++){
+    const di=q&1,dj=(q>>1)&1,ff=q>>2;
+    const w=(di?wy:1-wy)*(dj?wx:1-wx)*(ff?wt:1-wt);
+    if(w<=0)continue;
+    const f=ff?f1:f0,ix=(i0+di)*NLON+j0+dj,h=HF[f][ix];
+    if(h!==h)continue;
+    sh+=w*h;sx+=w*UX[f][ix];sy+=w*UY[f][ix];sp+=w*PE[f][ix];sc+=w*CH[f][ix];cx+=w*CX[f][ix];cy+=w*CY[f][ix];sw+=w;
+  }
+  if(sw<0.25)return null;
+  S.h=sh/sw;S.ux=sx/sw;S.uy=sy/sw;S.p=sp/sw;S.c=sc/sw;const cn=Math.hypot(cx,cy)||1;S.cx=cx/cn;S.cy=cy/cn;return S;
+}
+const toXY=(lat,lon)=>[(lon-lonL)*k*cosP,(latT-lat)*k];
+const toLL=(x,y)=>[latT-y/k,lonL+x/(k*cosP)];
+
+function resize(){
+  dpr=Math.min(2,devicePixelRatio||1);
+  const cw=cv.parentElement.clientWidth;
+  cosP=Math.cos(VIEW.lat*Math.PI/180);
+  const aspect=(VIEW.dlon*cosP)/VIEW.dlat;
+  H=Math.round(Math.max(360,Math.min(cw/aspect,innerHeight*0.74)));
+  k=Math.min(cw/(VIEW.dlon*cosP),H/VIEW.dlat);
+  W=Math.min(cw,Math.floor(3.2*cosP*k));
+  lonL=VIEW.lon-W/(2*k*cosP);latT=VIEW.lat+H/(2*k);
+  cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';cv.style.width=W+'px';
+  for(const c of[trailC,landC]){c.width=W*dpr;c.height=H*dpr}
+  fieldC.width=Math.ceil(W/5);fieldC.height=Math.ceil(H/5);
+  drawLand();buildFace();lastField=-1;
+  parts=[];fillParts();
+}
+function drawLand(){
+  lctx.setTransform(dpr,0,0,dpr,0,0);lctx.clearRect(0,0,W,H);
+  const path=new Path2D();
+  for(const poly of D.land)for(const ring of poly){ring.forEach(([lo,la],i)=>{const[x,y]=toXY(la,lo);i?path.lineTo(x,y):path.moveTo(x,y)});path.closePath()}
+  lctx.fillStyle='#d8c9a3';lctx.fill(path);
+  lctx.strokeStyle='#f6edd4';lctx.lineWidth=1.2;lctx.stroke(path);
+  const img=lctx.getImageData(0,0,landC.width,landC.height).data;
+  mask=new Uint8Array(W*H);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)mask[y*W+x]=img[(Math.floor(y*dpr)*landC.width+Math.floor(x*dpr))*4+3]>40?1:0;
+}
+const onLand=(x,y)=>{const xi=x|0,yi=y|0;return xi<0||yi<0||xi>=W||yi>=H||mask[yi*W+xi]===1};
+function spawn(p){
+  for(let a=0;a<20;a++){
+    p.x=Math.random()*W;p.y=Math.random()*H;
+    if(!onLand(p.x,p.y)){const[la,lo]=toLL(p.x,p.y);if(sample(la,lo,t))break}
+  }
+  p.age=0;p.max=60+Math.random()*90;return p;
+}
+function renderField(){
+  const fw=fieldC.width,fh=fieldC.height,img=fctx.createImageData(fw,fh),d=img.data;
+  for(let y=0;y<fh;y++)for(let x=0;x<fw;x++){
+    const[la,lo]=toLL((x+.5)*W/fw,(y+.5)*H/fh),s=sample(la,lo,t),o=(y*fw+x)*4;
+    if(!s){d[o+3]=0;continue}
+    const rm=mode==='rating',L=rm?RLUT:LUT,q=(y*fw+x)*2;
+    const f=rm&&s.c!==s.c?(rough(s.h,s.p).mid-1)/9:rm?(rate(s.h,s.p,s.c,s.cx*face[q]+s.cy*face[q+1])-1)/9:s.h/HMAX;
+    const li=Math.min(255,Math.round(f*255))*3;
+    d[o]=L[li];d[o+1]=L[li+1];d[o+2]=L[li+2];d[o+3]=255;
+  }
+  fctx.putImageData(img,0,0);lastField=t;
+  if(reduce)drawArrows();
+}
+function drawArrows(){
+  tctx.setTransform(dpr,0,0,dpr,0,0);tctx.clearRect(0,0,W,H);
+  tctx.strokeStyle='rgba(255,255,255,.75)';tctx.lineWidth=1.3;
+  const g=Math.max(26,W/18);
+  for(let y=g/2;y<H;y+=g)for(let x=g/2;x<W;x+=g){
+    if(onLand(x,y))continue;const[la,lo]=toLL(x,y),s=sample(la,lo,t);if(!s)continue;
+    const L=g*0.38,dx=s.ux*L,dy=-s.uy*L;
+    tctx.lineWidth=streakW(s.h);tctx.beginPath();tctx.moveTo(x-dx,y-dy);tctx.lineTo(x+dx,y+dy);
+    tctx.lineTo(x+dx-(dx*.4-dy*.3),y+dy-(dy*.4+dx*.3));tctx.stroke();
+  }
+}
+// Streak speed is proportional to swell period, thickness to swell height.
+let scale=.5;const streakW=h=>scale*(.5+h*1.15);
+function fillParts(){
+  const n=Math.min(6000,Math.round(W*H/300/scale));
+  while(parts.length<n){const p=spawn({});p.age=Math.random()*p.max;parts.push(p)}
+  parts.length=n;
+}
+function setScale(v){
+  scale=v;$('size').value=v;$('wkeys').innerHTML=[1,2,3].map(h=>'<span><i style="height:'+streakW(h).toFixed(2)+'px"></i>'+h+' m</span>').join('');
+  if(D&&W){fillParts();if(reduce)lastField=-1}
+}
+function stepParts(dt){
+  const n=Math.min(3,dt*60);
+  tctx.setTransform(dpr,0,0,dpr,0,0);
+  tctx.globalCompositeOperation='destination-in';tctx.fillStyle='rgba(0,0,0,'+Math.pow(.92,n)+')';tctx.fillRect(0,0,W,H);
+  tctx.globalCompositeOperation='source-over';
+  tctx.strokeStyle='rgba(255,255,255,.8)';tctx.lineCap='round';
+  const base=Math.max(.75,W/650)*n,bins=[];
+  for(const p of parts){
+    const[la,lo]=toLL(p.x,p.y),s=sample(la,lo,t);p.age+=n;
+    if(!s||p.age>p.max){spawn(p);continue}
+    const v=base*s.p/8,nx=p.x+s.ux*v,ny=p.y-s.uy*v;
+    if(onLand(nx,ny)){spawn(p);continue}
+    const b=Math.round(s.h*5),path=bins[b]||(bins[b]=new Path2D());
+    path.moveTo(p.x,p.y);path.lineTo(nx,ny);p.x=nx;p.y=ny;
+  }
+  bins.forEach((path,b)=>{tctx.lineWidth=streakW(b/5);tctx.stroke(path)});
+}
+function spotAt(s,tt){
+  const i=Math.max(0,Math.min(s.h.length-1,tt)),a=Math.floor(i),b=Math.min(a+1,s.h.length-1),f=i-a;
+  const ha=s.h[a],hb=s.h[b];if(ha==null||hb==null)return null;
+  const ra=s.d[a]*Math.PI/180,rb=s.d[b]*Math.PI/180;
+  const dx=Math.sin(ra)*(1-f)+Math.sin(rb)*f,dy=Math.cos(ra)*(1-f)+Math.cos(rb)*f;
+  const qa=s.r[a],qb=s.r[b];
+  const wa=s.wd[a]*Math.PI/180,wb=s.wd[b]*Math.PI/180;
+  const o={w:s.w[a]==null||s.w[b]==null?null:s.w[a]+(s.w[b]-s.w[a])*f,wd:(Math.atan2(Math.sin(wa)*(1-f)+Math.sin(wb)*f,Math.cos(wa)*(1-f)+Math.cos(wb)*f)*180/Math.PI+360)%360,r:qa==null||qb==null?null:qa+(qb-qa)*f,h:ha+(hb-ha)*f,p:s.p[a]+(s.p[b]-s.p[a])*f,d:(Math.atan2(dx,dy)*180/Math.PI+360)%360};
+  if(o.r==null){o.x=rough(o.h,o.p);o.r=o.x.mid}
+  return o;
+}
+// Wind: a sparse grid of still arrows pointing the way the wind is blowing.
+function drawWind(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const g=Math.max(44,Math.min(64,W/8))*wscale,q=2.5*Math.sqrt(wscale),line=new Path2D(),dots=new Path2D();
+  for(let r=0,y=g/2;y<H;y+=g*.87,r++)for(let x=r%2?g:g/2;x<W;x+=g){
+    if(onLand(x,y))continue;const[la,lo]=toLL(x,y),s=sample(la,lo,t);if(!s||s.c!==s.c)continue;
+    if(s.c<CALM){dots.moveTo(x+q,y);dots.arc(x,y,q,0,7);continue}
+    const L=Math.min(g*.4,(5+s.c*.4)*wscale),ux=-s.cx,uy=s.cy,hx=x+ux*L,hy=y+uy*L,k=6*Math.sqrt(wscale);
+    line.moveTo(x-ux*L,y-uy*L);line.lineTo(hx,hy);
+    line.moveTo(hx-ux*k-uy*k*.7,hy-uy*k+ux*k*.7);line.lineTo(hx,hy);line.lineTo(hx-ux*k+uy*k*.7,hy-uy*k-ux*k*.7);
+  }
+  ctx.lineCap=ctx.lineJoin='round';
+  const rm=mode==='rating';
+  ctx.strokeStyle=rm?'rgba(4,20,40,.6)':'rgba(234,246,244,.55)';ctx.lineWidth=q/2+1.5;ctx.stroke(line);
+  ctx.strokeStyle=ctx.fillStyle=rm?'#ffe08a':'#04212b';ctx.lineWidth=q/2;ctx.stroke(line);ctx.fill(dots);
+}
+function compose(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#03303d';ctx.fillRect(0,0,W,H);
+  ctx.imageSmoothingEnabled=true;ctx.drawImage(fieldC,0,0,W,H);
+  ctx.setTransform(1,0,0,1,0,0);if(swell){ctx.globalAlpha=wind?.6:1;ctx.drawImage(trailC,0,0);ctx.globalAlpha=1}if(wind)drawWind();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(landC,0,0);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.font='600 '+(W<420?12:13)+'px Archivo,system-ui,sans-serif';ctx.textBaseline='middle';
+  const marks=D.spots.map(s=>{const[x,y]=toXY(s.lat,s.lon),v=spotAt(s,t);return{s,x,y,v,R:v&&v.r!=null?rateR(v.r):6}});
+  const LH=33,WW=27;
+  for(const m of marks){
+    const g=m.R+4;m.tw=ctx.measureText(m.s.n).width;m.w=m.tw+WW+19;m.ly=m.y;
+    if('ud'.includes(m.s.side)){m.bx=Math.max(4,Math.min(W-4-m.w,m.x-m.w/2));m.ly=m.y+(m.s.side==='u'?-1:1)*(m.R+3+LH/2);continue}
+    m.bx=m.s.side==='r'?m.x+g:m.x-g-m.w;if(m.bx<4)m.bx=m.x+g;if(m.bx+m.w>W-4)m.bx=m.x-g-m.w;
+  }
+  // nudge labels apart where spots sit close together
+  const byY=[...marks].sort((a,b)=>a.y-b.y);
+  for(let n=0;n<4;n++)for(let a=0;a<byY.length;a++)for(let b=a+1;b<byY.length;b++){
+    const p=byY[a],q=byY[b],gap=LH+2-(q.ly-p.ly);
+    if(gap>0&&p.bx<q.bx+q.w&&q.bx<p.bx+p.w){p.ly-=gap/2;q.ly+=gap/2}
+  }
+  for(const m of marks){
+    const on=sel===m.s.n;
+    ctx.fillStyle=on?'rgba(168,64,40,.95)':'rgba(3,30,38,.82)';
+    ctx.beginPath();ctx.roundRect?ctx.roundRect(m.bx,m.ly-LH/2,m.w,LH,7):ctx.rect(m.bx,m.ly-LH/2,m.w,LH);ctx.fill();
+    ctx.fillStyle='#eaf6f4';ctx.fillText(m.s.n,m.bx+7,m.ly+.5);
+    if(m.v){
+      const wx=m.bx+m.tw+13;drawWave(m.v.h,wx,m.ly+2.5,WW);
+      ctx.save();ctx.font='700 11px Archivo,system-ui,sans-serif';ctx.textAlign='center';ctx.fillStyle='#eaf6f4';ctx.fillText(m.v.h.toFixed(1)+' m',wx+WW/2,m.ly+10);ctx.restore();
+    }
+  }
+  for(const{x,y,v,R}of marks.sort((a,b)=>a.R-b.R)){
+    if(!v)continue;
+    ctx.beginPath();ratePts(v.r,x,y).forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();
+    ctx.fillStyle=rateCol(v.r);ctx.fill();ctx.lineWidth=1.5;ctx.lineJoin='round';ctx.strokeStyle=rateEdge(v.r);ctx.setLineDash(v.x?[3,2.5]:[]);ctx.stroke();ctx.setLineDash([]);
+    ctx.save();ctx.font='800 11.5px Archivo,system-ui,sans-serif';ctx.textAlign='center';ctx.fillStyle=rateInk(v.r);ctx.fillText(v.x?v.x.txt:fr(v.r),x,y+1);ctx.restore();
+  }
+  if(probe&&!sel){
+    const[x,y]=toXY(probe.lat,probe.lon);
+    ctx.beginPath();ctx.arc(x,y,7,0,7);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
+    ctx.beginPath();ctx.arc(x,y,2,0,7);ctx.fillStyle='#fff';ctx.fill();
+  }
+}
+let lastUI=-1;
+function updateUI(force){
+  if(!D)return;
+  const r=Math.round(t*4)/4;if(!force&&r===lastUI)return;lastUI=r;
+  $('when').innerHTML=esc(fmtWhen(Math.round(t)))+'<small>SAST</small>';
+  $('note').textContent=(t>=D.longT?(t>D.windT?'':'Long range: rough guide.'):'')+(t>D.windT?'No wind yet, ratings are swell only.':'');
+  $('t').setAttribute('aria-valuetext',fmtWhen(Math.round(t)));
+  if(!playing||force)$('t').value=Math.round(t);
+  if(probe){
+    const s=sample(probe.lat,probe.lon,t);
+    const pos=Math.abs(probe.lat).toFixed(2)+'°S '+probe.lon.toFixed(2)+'°E';
+const[px,py]=toXY(probe.lat,probe.lon),f=s&&!onLand(px,py)?faceAt(probe.lat,probe.lon,false):null;
+    $('probe').innerHTML=s?esc(pos)+': <b>'+s.h.toFixed(1)+' m</b>, <b>'+s.p.toFixed(0)+' s</b> mean period, from <b>'+comp(Math.atan2(-s.ux,-s.uy)*180/Math.PI)+'</b>.'+(s.c!==s.c?' No wind data yet. On swell alone, a break here would rate roughly <b>'+rough(s.h,s.p).txt+'/10</b>.':' Wind <b>'+s.c.toFixed(0)+' km/h</b> from <b>'+comp(Math.atan2(s.cx,s.cy)*180/Math.PI)+'</b>.')+(f&&!sel&&s.c===s.c?' A break here, facing '+comp(Math.atan2(f[0],f[1])*180/Math.PI)+', would rate <b>'+fr(rate(s.h,s.p,s.c,s.cx*f[0]+s.cy*f[1]))+'/10</b>.':''):esc(pos)+': no swell data here (land or outside the grid).';
+  }
+  const gc=$('gcur');if(gc){gc.setAttribute('x1',t);gc.setAttribute('x2',t)}
+  for(const c of cardEls){
+    const v=spotAt(c.s,t);
+    c.b.innerHTML=v&&v.r!=null?badge(v.r,'bd',v.x?v.x.txt:fr(v.r),!!v.x):'';
+    c.h.innerHTML=v?waveSvg(v.h,'wv')+'<b>'+esc(v.h.toFixed(1))+' m</b>':'–';
+    c.m.textContent=v?v.p.toFixed(0)+' s mean period · from '+comp(v.d):'';
+    c.w.textContent=v&&v.w==null?'Wind: no data yet':v?'Wind '+v.w.toFixed(0)+' km/h '+comp(v.wd)+(v.w<CALM?', light':', '+shore(v.w,Math.cos((v.wd-c.s.f)*Math.PI/180))):'';
+    c.ar.style.transform='rotate('+((v?v.d:0)+180)+'deg)';
+    c.cur.setAttribute('x1',t);c.cur.setAttribute('x2',t);
+  }
+}
+let cardEls=[];
+function buildCards(){
+  const len=Math.min(TMAX+1,D.spots[0].h.length);
+  $('cards').innerHTML=D.spots.map((s,i)=>{
+    const hs=s.h.slice(0,len),mx=Math.max(3,...hs.filter(v=>v!=null));
+    const pts=hs.map((v,j)=>v==null?'':j+','+(38-v/mx*34).toFixed(1)).filter(Boolean).join(' ');
+    return '<button class="card" data-i="'+i+'"><div class="top"><span class="nm"><span class="b"></span>'+esc(s.n)+'</span><span class="h"></span></div>'+
+    '<div class="meta"><svg class="ar" viewBox="-8 -8 16 16" aria-hidden="true"><path d="M0-6L4 4 0 1.5-4 4z" fill="#6fd6c6"/></svg><span class="m"></span></div>'+
+    '<div class="meta w"></div><svg class="sp" viewBox="0 0 '+(len-1)+' 40" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+pts+'" fill="none" stroke="#6fd6c6" stroke-width="1.6" vector-effect="non-scaling-stroke"/><line class="cur" y1="0" y2="40" stroke="#ff7a59" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></button>';
+  }).join('');
+  cardEls=[...document.querySelectorAll('.card')].map(el=>{const s=D.spots[+el.dataset.i];
+    el.addEventListener('click',()=>{sel=sel===s.n?null:s.n;probe=sel?{lat:s.lat,lon:s.lon}:null;document.querySelectorAll('.card').forEach(c=>c.classList.toggle('on',c===el&&!!sel));updateUI(true);$('stage').scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'})});
+    return{s,el,b:el.querySelector('.b'),h:el.querySelector('.h'),m:el.querySelector('.m'),w:el.querySelector('.w'),ar:el.querySelector('.ar'),cur:el.querySelector('.cur')}});
+}
+function buildDays(){
+  let html='';
+  for(let h=0;h<=TMAX;h++){
+    if(fmt(h,{hour:'2-digit',hour12:false}).replace(/\D/g,'')==='12')html+='<span style="left:'+(h/TMAX*100)+'%">'+(d=>esc(d[0])+'<i>'+esc(d.slice(1))+'</i><br>'+esc(fmt(h,{day:'numeric'})))(fmt(h,{weekday:'short'}))+'</span>';
+  }
+  $('days').innerHTML=html;
+}
+const ICON={play:'<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>',pause:'<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg>'};
+function setPlay(on){playing=on;$('play').innerHTML=on?ICON.pause:ICON.play;$('play').setAttribute('aria-label',on?'Pause':'Play')}
+function setMode(m){
+  mode=m;const r=m==='rating';lastField=-1;
+  $('mSwell').setAttribute('aria-pressed',!r);$('mRate').setAttribute('aria-pressed',r);
+  if(D){drawGhost();updateUI(true)}
+  $('lbl').textContent=r?'If a break were here':'Swell height (m)';
+  $('bar').style.background=r?'linear-gradient(90deg,'+[1,2.5,4,5.5,7,8.5,10].map(rateCol).join(',')+')':SWELLBAR;
+  $('ticks').innerHTML=(r?[1,4,7,10]:[0,1,2,3,4,'5+']).map(v=>'<span>'+v+'</span>').join('');
+}
+$('mSwell').addEventListener('click',()=>setMode('swell'));$('mRate').addEventListener('click',()=>setMode('rating'));
+$('size').addEventListener('input',e=>{setScale(+e.target.value);try{localStorage.setItem('streak',scale)}catch(_){}});
+$('swell').addEventListener('change',e=>{swell=e.target.checked;tctx.clearRect(0,0,W,H);lastField=-1;layers()});
+$('wind').addEventListener('change',e=>{wind=e.target.checked;layers()});
+$('wsize').addEventListener('input',e=>{wscale=+e.target.value;try{localStorage.setItem('windsize',wscale)}catch(_){}});
+const scrub=e=>{if(e.type==='pointermove'&&!e.buttons)return;const r=$('ghost').getBoundingClientRect();setPlay(false);t=Math.max(0,Math.min(TMAX,Math.round((e.clientX-r.left)/r.width*TMAX)));updateUI(true)};
+$('ghost').addEventListener('pointerdown',scrub);$('ghost').addEventListener('pointermove',scrub);
+function layers(){
+  $('swell').checked=swell;$('wind').checked=wind;$('wsize').value=wscale;
+  $('size').disabled=$('swellkey').hidden=!swell;$('wsize').disabled=$('windkey').hidden=!wind;updateUI(true);
+}
+// Every spot's 14 days, overlaid semi-transparent under the time slider. Follows the colour switch.
+function drawGhost(){
+  const r=mode==='rating',top=Math.ceil(Math.max(r?4:2,...D.spots.flatMap(s=>(r?s.r.map((v,i)=>v==null?rough(s.h[i],s.p[i]).hi:v):s.h).slice(0,TMAX+1).filter(v=>v!=null)))),lo=r?1:0,Y=v=>66-(v-lo)/(top-lo)*58;
+  const stops=[0,.2,.4,.6,.8,1].map(f=>{const v=lo+f*(top-lo),i=Math.min(255,Math.round(v/HMAX*255))*3;return'<stop offset="'+f+'" stop-color="'+(r?rateCol(v):'rgb('+LUT[i]+','+LUT[i+1]+','+LUT[i+2]+')')+'"/>'}).join('');
+  let mid='';for(let h=0;h<=TMAX;h++)if((new Date(T0+h*3600e3).getUTCHours()+2)%24===0)mid+='M'+h+' 4V66';
+  const band=s=>{
+    if(!r||D.windT>=TMAX)return'';const up=[],dn=[];
+    for(let i=D.windT+1;i<=TMAX;i++){const x=rough(s.h[i],s.p[i]);up.push(i+' '+Y(x.hi).toFixed(1));dn.unshift(i+' '+Y(x.lo).toFixed(1))}
+    return'<path d="M'+up.concat(dn).join('L')+'Z" fill="url(#gg)" fill-opacity=".28"/>';
+  };
+  const curves=D.spots.map(s=>{const p=(r?s.r:s.h).slice(0,TMAX+1).map((v,i)=>v==null?'':i+' '+Y(v).toFixed(1)).filter(Boolean);if(!p.length)return band(s);
+    return'<path d="M'+p[0].split(' ')[0]+' 66L'+p.join('L')+'V66Z" fill="url(#gg)" fill-opacity=".16"/><path d="M'+p.join('L')+'" fill="none" stroke="url(#gg)" stroke-opacity=".6" stroke-width="1.3" vector-effect="non-scaling-stroke"/>'+band(s)}).join('');
+  $('ghost').innerHTML='<svg viewBox="0 0 '+TMAX+' 72" preserveAspectRatio="none" role="img" aria-label="'+(r?'Rating':'Swell height')+' at all spots across the 14 days"><defs><linearGradient id="gg" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="66" y2="8">'+stops+'</linearGradient></defs><path d="'+mid+'" stroke="#1c4d5b" vector-effect="non-scaling-stroke"/>'+curves+(D.longT<TMAX?'<rect x="'+D.longT+'" y="0" width="'+(TMAX-D.longT)+'" height="66" fill="#072f3b" fill-opacity=".45"/><path d="M'+D.longT+' 0V66" stroke="#ffc2b0" stroke-opacity=".7" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>':'')+'<line id="gcur" y1="0" y2="66" stroke="#ff7a59" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><span>'+(r?'Rating, top '+top:'Swell, top '+top+' m')+'</span>';
+}
+let prev=0;
+function frame(ts){
+  const dt=prev?Math.min(.1,(ts-prev)/1000):0;prev=ts;
+  if(playing){t+=dt*6;if(t>TMAX)t=0}
+  if(Math.abs(t-lastField)>(playing?.2:.01))renderField();
+  if(!reduce&&swell)stepParts(dt);
+  compose();updateUI(false);
+  requestAnimationFrame(frame);
+}
+function bestLine(){
+  const from=Math.max(0,(Date.now()-T0)/3600e3),pick=(a,z)=>{let b=null;
+    for(const s of D.spots)s.r.forEach((r0,i)=>{const x=r0==null?rough(s.h[i],s.p[i]):null,r=x?x.mid:r0,hr=(new Date(T0+i*3600e3).getUTCHours()+2)%24;if(r!=null&&i>=a&&i<z&&i<=TMAX&&hr>=6&&hr<=19&&(!b||r>b.r))b={r,i,s,x}});return b};
+  $('hkeys').innerHTML=[0,1,2,3].map(h=>'<span>'+waveSvg(h,'wv')+h+' m</span>').join('');
+  $('keys').innerHTML=[1,4,7,10].map(r=>badge(r,'bd',r)).join('');
+  const end=D.windT>from?Math.min(D.longT,D.windT+1):D.longT;   // near-term best only counts hours with real wind
+  const list=[['Top-rated daylight session',pick(from,end)],['Long-range best',pick(Math.max(from,end),1e9)]].filter(x=>x[1]);
+  $('best').innerHTML=list.map(([n,b],i)=>'<button id="gob'+(i||'')+'">'+n+': '+esc(b.s.n)+', '+esc(fmtWhen(b.i))+' ('+(b.x?b.x.txt+'/10, swell only':fr(b.r)+'/10')+')</button>').join('<br>');
+  list.forEach(([,b],i)=>$('gob'+(i||'')).addEventListener('click',()=>{setPlay(false);t=b.i;updateUI(true)}));
+}
+const cache={};let running=false,loadId=0;
+function unpack(d){
+  HF=[];UX=[];UY=[];PE=[];CH=[];CX=[];CY=[];
+    D=d;NLAT=d.lats.length;NLON=d.lons.length;N=NLAT*NLON;NT=d.nt;LAT0=d.lats[0];LON0=d.lons[0];
+    STEP=+(d.lats[1]-d.lats[0]).toFixed(4);SH=d.stepH;
+    const m=d.t0.match(/(\d+)-(\d+)-(\d+)T(\d+)/);T0=Date.UTC(+m[1],m[2]-1,+m[3],m[4]-2);
+    TMAX=(NT-1)*SH;
+    const bin=atob(d.grid);
+    for(let f=0;f<NT;f++){
+      const h=new Float32Array(N),ux=new Float32Array(N),uy=new Float32Array(N),pe=new Float32Array(N),ch=new Float32Array(N),cx=new Float32Array(N),cy=new Float32Array(N);
+      for(let i=0;i<N;i++){
+        const o=(f*N+i)*5,a=bin.charCodeAt(o),b=bin.charCodeAt(o+1),c=bin.charCodeAt(o+2);
+        if(a===255){h[i]=NaN;continue}
+        const br=(b*2+180)*Math.PI/180;
+        h[i]=a*.05;ux[i]=Math.sin(br);uy[i]=Math.cos(br);pe[i]=c/10;
+        const cr=bin.charCodeAt(o+4)*2*Math.PI/180;const wb=bin.charCodeAt(o+3);ch[i]=wb===255?NaN:wb;cx[i]=Math.sin(cr);cy[i]=Math.cos(cr);
+      }
+      HF.push(h);UX.push(ux);UY.push(uy);PE.push(pe);CH.push(ch);CX.push(cx);CY.push(cy);
+    }
+    $('t').max=TMAX;
+}
+// Load an area (once per visit), keep the same moment on the slider, and redraw everything.
+function show(name,saved){
+  const id=++loadId,a=AREAS[name],abs=D?T0+t*3600e3:null;
+  $('area').value=name;
+  (cache[name]||(cache[name]=fetch(a.file).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}))).then(d=>{
+    if(id!==loadId)return;
+    area=name;VIEW.lon=a.lon;VIEW.lat=a.lat;sel=null;probe=saved?.probe||null;unpack(d);
+    const now=(Date.now()-T0)/3600e3,clamp=v=>Math.max(0,Math.min(TMAX,Math.round(v)));
+    t=typeof saved?.t==='number'?clamp(saved.t):clamp(abs!=null?(abs-T0)/3600e3:now);
+    $('snap').innerHTML=' Wind: <a href="'+esc(d.windSrc.url)+'">'+esc(d.windSrc.name)+'</a> ('+esc(d.windSrc.note)+'). Snapshot taken '+esc(d.issued)+'.';
+    cardEls=[];buildCards();resize();bestLine();buildDays();setMode(mode);renderField();
+    if(!probe)$('probe').textContent='Tap the sea for a reading at that point.';
+    updateUI(true);$('load').hidden=true;
+    if(!running){running=true;
+      new ResizeObserver(()=>{if(Math.abs(cv.parentElement.clientWidth-W)>2)resize()}).observe(cv.parentElement);
+      requestAnimationFrame(frame)}
+  }).catch(e=>{delete cache[name];if(id!==loadId)return;
+    if(D)$('area').value=area;
+    $(D?'probe':'load').textContent='Could not load the swell data for that area.'});
+}
+function start(saved){saved=saved||{};
+  let sc=+saved.scale;if(!sc)try{sc=+localStorage.getItem('streak')}catch(_){}
+  setScale(sc>=.25&&sc<=1.5?sc:.5);
+  let wz=+saved.wscale;if(!wz)try{wz=+localStorage.getItem('windsize')}catch(_){}
+  if(wz>=.45&&wz<=1.7)wscale=wz;
+  wind=!!saved.wind;swell=saved.swell!==false;mode=saved.mode==='rating'?'rating':'swell';
+  layers();setPlay(false);
+  const h=location.hash.slice(1);
+  show(AREAS[saved.area]?saved.area:AREAS[h]?h:'peninsula',saved);
+}
+$('area').addEventListener('change',e=>{const v=e.target.value;try{history.replaceState(null,'','#'+v)}catch(_){}show(v)});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(AREAS[h]&&h!==area)show(h)});
+$('play').addEventListener('click',()=>{if(!playing&&t>=TMAX)t=0;setPlay(!playing)});
+$('t').addEventListener('input',e=>{setPlay(false);t=+e.target.value;updateUI(true)});
+cv.addEventListener('click',e=>{
+  const r=cv.getBoundingClientRect(),[la,lo]=toLL(e.clientX-r.left,e.clientY-r.top);
+  probe={lat:la,lon:lo};sel=null;document.querySelectorAll('.card').forEach(c=>c.classList.remove('on'));updateUI(true);
+});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key===' '&&e.target===document.body){e.preventDefault();setPlay(!playing)}});
+window.claude?.hot?.snapshot(()=>({t,probe,mode,wind,scale,swell,wscale,area}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>

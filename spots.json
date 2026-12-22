@@ -1,0 +1,97 @@
+{
+ "peninsula": [
+  {
+   "name": "Elands Bay",
+   "lat": -32.312,
+   "lon": 18.333,
+   "faces": 300,
+   "label": "l"
+  },
+  {
+   "name": "Yzerfontein",
+   "lat": -33.345,
+   "lon": 18.15,
+   "faces": 250,
+   "label": "l"
+  },
+  {
+   "name": "Big Bay",
+   "lat": -33.792,
+   "lon": 18.457,
+   "faces": 290,
+   "label": "l"
+  },
+  {
+   "name": "Llandudno",
+   "lat": -34.007,
+   "lon": 18.343,
+   "faces": 280,
+   "label": "l"
+  },
+  {
+   "name": "Long Beach",
+   "lat": -34.136,
+   "lon": 18.322,
+   "faces": 320,
+   "label": "l"
+  },
+  {
+   "name": "Muizenberg",
+   "lat": -34.108,
+   "lon": 18.472,
+   "faces": 145,
+   "label": "r"
+  },
+  {
+   "name": "Kogel Bay",
+   "lat": -34.24,
+   "lon": 18.85,
+   "faces": 250,
+   "label": "r"
+  }
+ ],
+ "overberg": [
+  {
+   "name": "Pearly Beach",
+   "lat": -34.667,
+   "lon": 19.5,
+   "faces": 225,
+   "label": "u"
+  },
+  {
+   "name": "Struisbaai",
+   "lat": -34.8,
+   "lon": 20.05,
+   "faces": 100,
+   "label": "d"
+  },
+  {
+   "name": "Arniston",
+   "lat": -34.667,
+   "lon": 20.233,
+   "faces": 120,
+   "label": "r"
+  },
+  {
+   "name": "Witsand",
+   "lat": -34.393,
+   "lon": 20.84,
+   "faces": 120,
+   "label": "u"
+  },
+  {
+   "name": "Jongensfontein",
+   "lat": -34.424,
+   "lon": 21.335,
+   "faces": 190,
+   "label": "d"
+  },
+  {
+   "name": "Stilbaai",
+   "lat": -34.367,
+   "lon": 21.417,
+   "faces": 140,
+   "label": "u"
+  }
+ ]
+}
